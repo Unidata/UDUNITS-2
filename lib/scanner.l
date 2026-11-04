@@ -551,7 +551,6 @@ ref                     [Rr][Ee][Ff]
 per                     [Pp][Ee][Rr]
 nanspell     ([nN][aA][nN](\([^()]*\))?)
 infspell     ([iI][nN][fF]([iI][nN][iI][tT][yY])?)
-idchar       [A-Za-z0-9_]
 %Start		ID_SEEN SHIFT_SEEN DATE_SEEN CLOCK_SEEN
 
 %%
@@ -560,15 +559,12 @@ idchar       [A-Za-z0-9_]
 	_restartScanner = 0;
     }
 
-<INITIAL,SHIFT_SEEN>{sign}?{nanspell}{idchar} { yyless(0);}
-<INITIAL,SHIFT_SEEN>{sign}?{infspell}{idchar} { yyless(0);}
-
-<INITIAL,SHIFT_SEEN>{sign}?{nanspell} {
+<INITIAL,SHIFT_SEEN>{nanspell} {
     snprintf(yylval.error_msg, sizeof(yylval.error_msg),
              "NaN is not allowed in unit expressions");
     return ERR;
 }
-<INITIAL,SHIFT_SEEN>{sign}?{infspell} {
+<INITIAL,SHIFT_SEEN>{infspell} {
     snprintf(yylval.error_msg, sizeof(yylval.error_msg),
              "Infinity is not allowed in unit expressions");
     return ERR;

@@ -2550,6 +2550,54 @@ test_xml(void)
     xmlSystem = ut_read_xml(xmlPath);
     CU_ASSERT_PTR_NOT_NULL_FATAL(xmlSystem);
 
+    /*
+     * Text that begins like "nan" or "inf" must not stop the scanner: an
+     * earlier rule pushed such text back and matched it again, for ever.
+     * Longer identifiers must still resolve, including after a hyphen, which
+     * is a multiplication there and not the sign of a NaN.
+     */
+    {
+	static const char* const	unknown[] = {"nano", "nans", "nan_",
+	    "NANO", "info", "infi", "inf_", "Info", "infinitys", "Infinitys",
+	    "nano m", "2 info"};
+	static const char* const	malformed[] = {"nan1", "inf1", "infinity1",
+	    "nan(x)y", "nan(0)1", "-nano", "-info", "-nanosecond", "+nanometer",
+	    "2+nanosecond", "K @ nano", "K @ info"};
+	/* Each hyphenated form must mean the same as its space-separated one. */
+	static const char* const	product[][2] = {
+	    {"2-nanosecond",  "2 nanosecond"},
+	    {"1.5-nanometer", "1.5 nanometer"},
+	    {"m2-nanometer",  "m2 nanometer"},
+	    {"(m)-nanomole",  "m nanomole"},
+	    {"kg-nanometer",  "kg nanometer"},
+	    {"2-nanoK",       "2 nanoK"},
+	    {"2-nanog",       "2 nanog"}};
+	size_t				i;
+
+	for (i = 0; i < sizeof(unknown)/sizeof(unknown[0]); ++i) {
+	    CU_ASSERT_PTR_NULL(ut_parse(xmlSystem, unknown[i], UT_ASCII));
+	    CU_ASSERT_EQUAL(ut_get_status(), UT_UNKNOWN);
+	}
+	for (i = 0; i < sizeof(malformed)/sizeof(malformed[0]); ++i) {
+	    CU_ASSERT_PTR_NULL(ut_parse(xmlSystem, malformed[i], UT_ASCII));
+	    CU_ASSERT_EQUAL(ut_get_status(), UT_SYNTAX);
+	}
+	unit = ut_parse(xmlSystem, "nanosecond", UT_ASCII);
+	CU_ASSERT_PTR_NOT_NULL(unit);
+	ut_free(unit);
+	for (i = 0; i < sizeof(product)/sizeof(product[0]); ++i) {
+	    ut_unit*	hyphen = ut_parse(xmlSystem, product[i][0], UT_ASCII);
+	    ut_unit*	space = ut_parse(xmlSystem, product[i][1], UT_ASCII);
+
+	    CU_ASSERT_PTR_NOT_NULL(hyphen);
+	    CU_ASSERT_PTR_NOT_NULL(space);
+	    if (hyphen && space)
+		CU_ASSERT_EQUAL(ut_compare(hyphen, space), 0);
+	    ut_free(space);
+	    ut_free(hyphen);
+	}
+    }
+
     spec = "seconds@1970-01-01T00:00:00Z";
     unit = ut_parse(xmlSystem, spec, UT_ASCII);
     CU_ASSERT_PTR_NOT_NULL(unit);
