@@ -11,7 +11,7 @@ jobs:
         build_env: [
           {os: ubuntu-24.04, c_compiler: gcc},
           {os: ubuntu-24.04-arm, c_compiler: gcc},
-          {os: macos-14, c_compiler: clang},
+          {os: macos-15, c_compiler: clang},
           {os: macos-15-intel, c_compiler: clang},
         ]
         build_type: [Release]
