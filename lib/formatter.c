@@ -1205,7 +1205,10 @@ printLogarithmic(
     int		nchar = format(reference, refSpec, sizeof(refSpec)-1,
 	RETURNS_NAME(getId), getDefinition, encoding, 0);
 
-    if (nchar >= 0) {
+    if (nchar >= (int)sizeof(refSpec) - 1) {
+	nchar = -1;			/* reference too long for "refSpec" */
+    }
+    else if (nchar >= 0) {
 	const char*	amount;
 
 	refSpec[nchar] = 0;

@@ -1201,6 +1201,25 @@ test_utLog(void)
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
     CU_ASSERT_PTR_NULL(ut_log(1, meter));
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    /* Issue #202: a log unit whose reference formats longer than the
+     * formatter's internal buffer used to be written past that buffer. */
+    {
+        char     buf[2048];
+        ut_unit* nested = ut_clone(meter);
+        int      i;
+
+        for (i = 0; i < 60 && nested != NULL; i++) {
+            ut_unit* next = ut_log(10, nested);
+            ut_free(nested);
+            nested = next;
+            if (i == 9)
+                CU_ASSERT(ut_format(nested, buf, sizeof(buf), UT_ASCII) > 0);
+        }
+        CU_ASSERT_PTR_NOT_NULL_FATAL(nested);
+        CU_ASSERT_EQUAL(ut_format(nested, buf, sizeof(buf), UT_ASCII), -1);
+        CU_ASSERT_EQUAL(ut_get_status(), UT_CANT_FORMAT);
+        ut_free(nested);
+    }
     /* Issue #200: a NaN base passed the "base <= 1" check. */
     CU_ASSERT_PTR_NULL(ut_log(NAN, meter));
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
