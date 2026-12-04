@@ -2570,6 +2570,28 @@ test_zeroFactor(void)
 }
 
 
+/*
+ * A product or quotient that fails must report only the cause.  isTime() was
+ * called on the NULL result before the check, which added
+ * "ut_are_convertible(): NULL unit argument" (issue #187).  One case for each
+ * of juxtaposition, MULTIPLY and DIVIDE.
+ */
+static void
+test_failedProductMessage(void)
+{
+    static const char* const	spec[] = {"m200 m100", "m200.m100",
+	"m200/m-100"};
+    size_t			i;
+
+    for (i = 0; i < sizeof(spec)/sizeof(spec[0]); ++i) {
+	CU_ASSERT_PTR_NULL(parseCounting(spec[i]));
+	CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+	CU_ASSERT_EQUAL(messageCount, 1);
+	CU_ASSERT_PTR_NULL(strstr(trailingMessage, "NULL"));
+    }
+}
+
+
 static void
 test_trailing_text(void)
 {
@@ -3324,6 +3346,7 @@ main(
 	    CU_ADD_TEST(testSuite, test_parsing);
 	    CU_ADD_TEST(testSuite, test_trailing_text);
 	    CU_ADD_TEST(testSuite, test_zeroFactor);
+	    CU_ADD_TEST(testSuite, test_failedProductMessage);
 	    CU_ADD_TEST(testSuite, test_visitor);
 	    CU_ADD_TEST(testSuite, test_xml);
 	    CU_ADD_TEST(testSuite, test_timeResolution);

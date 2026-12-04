@@ -314,11 +314,11 @@ product_exp:	power_exp {
 		} |
 		product_exp power_exp	{
 		    $$ = ut_multiply($1, $2);
-                    _isTime = isTime($$);
 		    free_keep_status($1);
 		    free_keep_status($2);
 		    if ($$ == NULL)
 			YYERROR;
+                    _isTime = isTime($$);
 		} |
 		product_exp error	{
 		    ut_status	prev = ut_get_status();
@@ -328,11 +328,11 @@ product_exp:	power_exp {
 		} |
 		product_exp MULTIPLY power_exp	{
 		    $$ = ut_multiply($1, $3);
-                    _isTime = isTime($$);
 		    free_keep_status($1);
 		    free_keep_status($3);
 		    if ($$ == NULL)
 			YYERROR;
+                    _isTime = isTime($$);
 		} |
 		product_exp MULTIPLY error	{
 		    ut_status	prev = ut_get_status();
@@ -342,11 +342,11 @@ product_exp:	power_exp {
 		} |
 		product_exp DIVIDE power_exp	{
 		    $$ = ut_divide($1, $3);
-                    _isTime = isTime($$);
 		    free_keep_status($1);
 		    free_keep_status($3);
 		    if ($$ == NULL)
 			YYERROR;
+                    _isTime = isTime($$);
 		} |
 		product_exp DIVIDE error	{
 		    ut_status	prev = ut_get_status();
