@@ -1201,6 +1201,13 @@ test_utLog(void)
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
     CU_ASSERT_PTR_NULL(ut_log(1, meter));
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    /* Issue #200: a NaN base passed the "base <= 1" check. */
+    CU_ASSERT_PTR_NULL(ut_log(NAN, meter));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    CU_ASSERT_PTR_NULL(ut_log(INFINITY, meter));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    CU_ASSERT_PTR_NULL(ut_log(-INFINITY, meter));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
 
     CU_ASSERT_PTR_NULL(ut_multiply(dBZ, meter));
     unit = ut_multiply(dBZ, radian);

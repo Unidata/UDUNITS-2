@@ -3827,7 +3827,8 @@ ut_root(
  *
  * Arguments:
  *	base		The logarithmic base (e.g., 2, M_E, 10).  Must be
- *                      greater than one.  "M_E" is defined in <math.h>.
+ *                      finite and greater than one.  "M_E" is defined in
+ *                      <math.h>.
  *	reference	Pointer to the reference value as a unit.
  * Returns:
  *	NULL		Failure.  "ut_get_status()" will be:
@@ -3848,7 +3849,7 @@ ut_log(
 
     ut_set_status(UT_SUCCESS);
 
-    if (base <= 1) {
+    if (!(base > 1) || !isfinite(base)) {
 	ut_set_status(UT_BAD_ARG);
 	ut_handle_error_message("ut_log(): Invalid logarithmic base, %g", base);
     }
