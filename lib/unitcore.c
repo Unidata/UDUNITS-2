@@ -2502,7 +2502,7 @@ timestampCompare(
 		? -1
 		: timestamp1->origin == timestamp2->origin
 		    ? 0
-		    : -1;
+		    : 1;
 
 	if (cmp == 0)
 	    cmp = COMPARE(timestamp1->unit, timestamp2->unit);

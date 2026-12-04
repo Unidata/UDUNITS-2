@@ -1945,6 +1945,70 @@ test_utCompare(void)
 }
 
 
+/*
+ * Two timestamp units that differ only in origin must compare in opposite
+ * directions when the arguments are swapped (issue #184).
+ */
+static void
+test_utCompareTimestampOrigin(void)
+{
+    ut_unit*	earlier = ut_offset_by_time(second,
+        ut_encode_time(1970, 1, 1, 0, 0, 0));
+    ut_unit*	later = ut_offset_by_time(second,
+        ut_encode_time(2000, 1, 1, 0, 0, 0));
+
+    CU_ASSERT_PTR_NOT_NULL_FATAL(earlier);
+    CU_ASSERT_PTR_NOT_NULL_FATAL(later);
+
+    CU_ASSERT_EQUAL(ut_compare(earlier, later), -1);
+    CU_ASSERT_EQUAL(ut_compare(later, earlier), 1);
+    CU_ASSERT_EQUAL(ut_compare(earlier, earlier), 0);
+    CU_ASSERT_EQUAL(ut_compare(later, later), 0);
+
+    ut_free(later);
+    ut_free(earlier);
+}
+
+
+/*
+ * ut_trim() moves the trimmed text to the start of the buffer and must return
+ * the buffer itself, as documented (issue #186).  It returned a pointer to
+ * where the text had started, which after leading whitespace points into the
+ * moved text: "  days since 2000-01-01" gave "ys since 2000-01-01".
+ */
+static void
+test_utTrim(void)
+{
+    static const struct {
+	const char*	in;
+	ut_encoding	encoding;
+	const char*	out;
+    } cases[] = {
+	{"m/s",				UT_ASCII,	"m/s"},
+	{"  m/s ",			UT_ASCII,	"m/s"},
+	{"\t\n\r\f\vm/s",		UT_ASCII,	"m/s"},
+	{"m/s \t",			UT_ASCII,	"m/s"},
+	{"  days since 2000-01-01",	UT_ASCII,	"days since 2000-01-01"},
+	{"   ",				UT_ASCII,	""},
+	{"",				UT_ASCII,	""},
+	{"\xa0m\xa0",			UT_LATIN1,	"m"},
+	{"\xa0m",			UT_ASCII,	"\xa0m"}};
+    size_t	i;
+
+    for (i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+	char	buf[64];
+	char*	result;
+
+	(void)strcpy(buf, cases[i].in);
+	ut_set_status(UT_BAD_ARG);
+	result = ut_trim(buf, cases[i].encoding);
+	CU_ASSERT_PTR_EQUAL(result, buf);
+	CU_ASSERT_STRING_EQUAL(buf, cases[i].out);
+	CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+    }
+}
+
+
 static void
 test_parsing(void)
 {
@@ -2450,6 +2514,84 @@ captureMessage(
 }
 
 
+static int	messageCount;
+
+/* Counts the messages emitted, and keeps the first in trailingMessage. */
+static int
+countMessages(
+    const char*	fmt,
+    va_list	args)
+{
+    if (messageCount++ == 0)
+	vsnprintf(trailingMessage, sizeof(trailingMessage), fmt, args);
+    return 0;
+}
+
+
+/*
+ * Parses "spec" with message counting, and returns the unit.
+ */
+static ut_unit*
+parseCounting(
+    const char* const	spec)
+{
+    ut_error_message_handler	prev;
+    ut_unit*			unit;
+
+    messageCount = 0;
+    trailingMessage[0] = '\0';
+    prev = ut_set_error_message_handler(countMessages);
+    unit = ut_parse(unitSystem, spec, UT_ASCII);
+    (void)ut_set_error_message_handler(prev);
+    return unit;
+}
+
+
+/*
+ * A numeric factor of zero cannot be a unit.  The parser ignored the NULL
+ * from ut_scale(), so "0" was returned as NULL with UT_SUCCESS, and in a
+ * product the NULL reached further functions, each adding a message about
+ * a NULL argument (issue #187).
+ */
+static void
+test_zeroFactor(void)
+{
+    static const char* const	spec[] = {"0", "-0", "0.0", "0e0", "0.000",
+	"(0)", "0 m", "m 0", "m/0", "2 0"};
+    size_t			i;
+
+    for (i = 0; i < sizeof(spec)/sizeof(spec[0]); ++i) {
+	ut_set_status(UT_SUCCESS);
+	CU_ASSERT_PTR_NULL(parseCounting(spec[i]));
+	CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+	CU_ASSERT_EQUAL(messageCount, 1);
+	CU_ASSERT_PTR_NOT_NULL(strstr(trailingMessage, "zero scale factor"));
+    }
+}
+
+
+/*
+ * A product or quotient that fails must report only the cause.  isTime() was
+ * called on the NULL result before the check, which added
+ * "ut_are_convertible(): NULL unit argument" (issue #187).  One case for each
+ * of juxtaposition, MULTIPLY and DIVIDE.
+ */
+static void
+test_failedProductMessage(void)
+{
+    static const char* const	spec[] = {"m200 m100", "m200.m100",
+	"m200/m-100"};
+    size_t			i;
+
+    for (i = 0; i < sizeof(spec)/sizeof(spec[0]); ++i) {
+	CU_ASSERT_PTR_NULL(parseCounting(spec[i]));
+	CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+	CU_ASSERT_EQUAL(messageCount, 1);
+	CU_ASSERT_PTR_NULL(strstr(trailingMessage, "NULL"));
+    }
+}
+
+
 static void
 test_trailing_text(void)
 {
@@ -2549,6 +2691,54 @@ test_xml(void)
     ut_set_error_message_handler(ut_write_to_stderr);
     xmlSystem = ut_read_xml(xmlPath);
     CU_ASSERT_PTR_NOT_NULL_FATAL(xmlSystem);
+
+    /*
+     * Text that begins like "nan" or "inf" must not stop the scanner: an
+     * earlier rule pushed such text back and matched it again, for ever.
+     * Longer identifiers must still resolve, including after a hyphen, which
+     * is a multiplication there and not the sign of a NaN.
+     */
+    {
+	static const char* const	unknown[] = {"nano", "nans", "nan_",
+	    "NANO", "info", "infi", "inf_", "Info", "infinitys", "Infinitys",
+	    "nano m", "2 info"};
+	static const char* const	malformed[] = {"nan1", "inf1", "infinity1",
+	    "nan(x)y", "nan(0)1", "-nano", "-info", "-nanosecond", "+nanometer",
+	    "2+nanosecond", "K @ nano", "K @ info"};
+	/* Each hyphenated form must mean the same as its space-separated one. */
+	static const char* const	product[][2] = {
+	    {"2-nanosecond",  "2 nanosecond"},
+	    {"1.5-nanometer", "1.5 nanometer"},
+	    {"m2-nanometer",  "m2 nanometer"},
+	    {"(m)-nanomole",  "m nanomole"},
+	    {"kg-nanometer",  "kg nanometer"},
+	    {"2-nanoK",       "2 nanoK"},
+	    {"2-nanog",       "2 nanog"}};
+	size_t				i;
+
+	for (i = 0; i < sizeof(unknown)/sizeof(unknown[0]); ++i) {
+	    CU_ASSERT_PTR_NULL(ut_parse(xmlSystem, unknown[i], UT_ASCII));
+	    CU_ASSERT_EQUAL(ut_get_status(), UT_UNKNOWN);
+	}
+	for (i = 0; i < sizeof(malformed)/sizeof(malformed[0]); ++i) {
+	    CU_ASSERT_PTR_NULL(ut_parse(xmlSystem, malformed[i], UT_ASCII));
+	    CU_ASSERT_EQUAL(ut_get_status(), UT_SYNTAX);
+	}
+	unit = ut_parse(xmlSystem, "nanosecond", UT_ASCII);
+	CU_ASSERT_PTR_NOT_NULL(unit);
+	ut_free(unit);
+	for (i = 0; i < sizeof(product)/sizeof(product[0]); ++i) {
+	    ut_unit*	hyphen = ut_parse(xmlSystem, product[i][0], UT_ASCII);
+	    ut_unit*	space = ut_parse(xmlSystem, product[i][1], UT_ASCII);
+
+	    CU_ASSERT_PTR_NOT_NULL(hyphen);
+	    CU_ASSERT_PTR_NOT_NULL(space);
+	    if (hyphen && space)
+		CU_ASSERT_EQUAL(ut_compare(hyphen, space), 0);
+	    ut_free(space);
+	    ut_free(hyphen);
+	}
+    }
 
     spec = "seconds@1970-01-01T00:00:00Z";
     unit = ut_parse(xmlSystem, spec, UT_ASCII);
@@ -3151,8 +3341,12 @@ main(
 	    CU_ADD_TEST(testSuite, test_utGetConverter);
 	    CU_ADD_TEST(testSuite, test_utSetEncoding);
 	    CU_ADD_TEST(testSuite, test_utCompare);
+	    CU_ADD_TEST(testSuite, test_utCompareTimestampOrigin);
+	    CU_ADD_TEST(testSuite, test_utTrim);
 	    CU_ADD_TEST(testSuite, test_parsing);
 	    CU_ADD_TEST(testSuite, test_trailing_text);
+	    CU_ADD_TEST(testSuite, test_zeroFactor);
+	    CU_ADD_TEST(testSuite, test_failedProductMessage);
 	    CU_ADD_TEST(testSuite, test_visitor);
 	    CU_ADD_TEST(testSuite, test_xml);
 	    CU_ADD_TEST(testSuite, test_timeResolution);

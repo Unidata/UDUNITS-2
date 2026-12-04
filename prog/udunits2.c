@@ -64,6 +64,7 @@ static ut_unit*		_wantUnit; /* complete "want" unit */
 static int		_wantDefinition; /* "have" unit definition desired? */
 static int		_formattingOptions = UT_DEFINITION;
 static int		_exitStatus = EXIT_FAILURE;
+static int		_parseMessages; /* messages emitted while parsing a unit */
 
 static void
 usage(void)
@@ -132,6 +133,8 @@ static int
 handle_have_parse_error(const char* fmt, va_list args)
 {
     char buffer[512];
+
+    ++_parseMessages;
     vsnprintf(buffer, sizeof(buffer), fmt, args);
 
     if (strcmp(buffer, "syntax error") == 0) {
@@ -150,6 +153,8 @@ static int
 handle_want_parse_error(const char* fmt, va_list args)
 {
     char buffer[512];
+
+    ++_parseMessages;
     vsnprintf(buffer, sizeof(buffer), fmt, args);
 
     if (strcmp(buffer, "syntax error") == 0) {
@@ -561,12 +566,17 @@ decodeInput(
     ut_error_message_handler prev_handler =
             ut_set_error_message_handler(handle_have_parse_error);
 
+    _parseMessages = 0;
     _haveUnit = ut_parse(_unitSystem, _haveUnitSpec, _encoding);
 
     ut_set_error_message_handler(prev_handler);
 
     if (_haveUnit != NULL) {
         success = 1;
+    }
+    else if (_parseMessages == 0) {
+        /* E.g., an unknown identifier: the library emits no message. */
+        errMsg("Don't recognize input unit: \"%s\"", _haveUnitSpec);
     }
 
     return success;
@@ -641,12 +651,17 @@ decodeOutput(
         ut_error_message_handler prev_handler =
                 ut_set_error_message_handler(handle_want_parse_error);
 
+        _parseMessages = 0;
         _wantUnit = ut_parse(_unitSystem, buf, _encoding);
 
         ut_set_error_message_handler(prev_handler);
 
         if (_wantUnit != NULL) {
             success = 1;
+        }
+        else if (_parseMessages == 0) {
+            /* E.g., an unknown identifier: the library emits no message. */
+            errMsg("Don't recognize output unit: \"%s\"", buf);
         }
     }
 

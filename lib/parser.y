@@ -139,33 +139,9 @@ ut_trim(
 
     ut_set_status(UT_SUCCESS);
 
-    return start;
+    return string;
 }
 
-
-/**
- * Parses an integer value into broken-down clock-time. The value is assumed to
- * have the form H[H[MM[SS]]].
- *
- * @param[in]  value   The integer value.
- * @param[out] hour    The hour field.
- * @param[out] minute  The minute field. Set to zero if appropriate.
- * @param[out] second  The second field. Set to zero if appropriate.
- */
-static void to_clock(
-    unsigned long       value,
-    unsigned* const     hour,
-    unsigned* const     minute,
-    unsigned* const     second)
-{
-    if (value > 0)
-        while (value < 10000)
-            value *= 10;
-
-    *hour = value / 10000;
-    *minute = (value % 10000) / 100;
-    *second = value % 100;
-}
 
 /**
  * Indicates if a unit is a (non-offset) time unit.
@@ -338,11 +314,11 @@ product_exp:	power_exp {
 		} |
 		product_exp power_exp	{
 		    $$ = ut_multiply($1, $2);
-                    _isTime = isTime($$);
 		    free_keep_status($1);
 		    free_keep_status($2);
 		    if ($$ == NULL)
 			YYERROR;
+                    _isTime = isTime($$);
 		} |
 		product_exp error	{
 		    ut_status	prev = ut_get_status();
@@ -352,11 +328,11 @@ product_exp:	power_exp {
 		} |
 		product_exp MULTIPLY power_exp	{
 		    $$ = ut_multiply($1, $3);
-                    _isTime = isTime($$);
 		    free_keep_status($1);
 		    free_keep_status($3);
 		    if ($$ == NULL)
 			YYERROR;
+                    _isTime = isTime($$);
 		} |
 		product_exp MULTIPLY error	{
 		    ut_status	prev = ut_get_status();
@@ -366,11 +342,11 @@ product_exp:	power_exp {
 		} |
 		product_exp DIVIDE power_exp	{
 		    $$ = ut_divide($1, $3);
-                    _isTime = isTime($$);
 		    free_keep_status($1);
 		    free_keep_status($3);
 		    if ($$ == NULL)
 			YYERROR;
+                    _isTime = isTime($$);
 		} |
 		product_exp DIVIDE error	{
 		    ut_status	prev = ut_get_status();
@@ -480,6 +456,9 @@ basic_exp:	ID {
 		number {
 		    $$ = ut_scale($1,
                         ut_get_dimensionless_unit_one(_unitSystem));
+
+		    if ($$ == NULL)
+			YYERROR;
 		}
 		;
 
