@@ -1945,6 +1945,31 @@ test_utCompare(void)
 }
 
 
+/*
+ * Two timestamp units that differ only in origin must compare in opposite
+ * directions when the arguments are swapped (issue #184).
+ */
+static void
+test_utCompareTimestampOrigin(void)
+{
+    ut_unit*	earlier = ut_offset_by_time(second,
+        ut_encode_time(1970, 1, 1, 0, 0, 0));
+    ut_unit*	later = ut_offset_by_time(second,
+        ut_encode_time(2000, 1, 1, 0, 0, 0));
+
+    CU_ASSERT_PTR_NOT_NULL_FATAL(earlier);
+    CU_ASSERT_PTR_NOT_NULL_FATAL(later);
+
+    CU_ASSERT_EQUAL(ut_compare(earlier, later), -1);
+    CU_ASSERT_EQUAL(ut_compare(later, earlier), 1);
+    CU_ASSERT_EQUAL(ut_compare(earlier, earlier), 0);
+    CU_ASSERT_EQUAL(ut_compare(later, later), 0);
+
+    ut_free(later);
+    ut_free(earlier);
+}
+
+
 static void
 test_parsing(void)
 {
@@ -3199,6 +3224,7 @@ main(
 	    CU_ADD_TEST(testSuite, test_utGetConverter);
 	    CU_ADD_TEST(testSuite, test_utSetEncoding);
 	    CU_ADD_TEST(testSuite, test_utCompare);
+	    CU_ADD_TEST(testSuite, test_utCompareTimestampOrigin);
 	    CU_ADD_TEST(testSuite, test_parsing);
 	    CU_ADD_TEST(testSuite, test_trailing_text);
 	    CU_ADD_TEST(testSuite, test_visitor);
