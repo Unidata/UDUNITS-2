@@ -48,7 +48,7 @@
 #ifndef _MSC_VER
 #include <inttypes.h>
 #else
-#define int32_t __int32
+#include <stdint.h>
 #endif
 
 #ifdef _MSC_VER
