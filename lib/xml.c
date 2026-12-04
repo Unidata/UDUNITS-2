@@ -2021,7 +2021,10 @@ declareXml(
     const char*	encoding,
     int		standalone)
 {
-    if (strcasecmp(encoding, "US-ASCII") == 0) {
+    if (encoding == NULL) {
+	/* No encoding declared: keep the default, as for no declaration. */
+    }
+    else if (strcasecmp(encoding, "US-ASCII") == 0) {
 	currFile->xmlEncoding = UT_ASCII;
     }
     else if (strcasecmp(encoding, "ISO-8859-1") == 0) {
