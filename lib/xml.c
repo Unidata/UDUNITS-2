@@ -1569,7 +1569,7 @@ endName(
         currFile->context = ALIASES;
     }                                   /* defining name for alias */
     else {
-	assert(0);
+	/* A misplaced <name>: startName() has already reported it. */
     }
 }
 

@@ -20,12 +20,14 @@ EXTRA_DIST = \
 	importSelf.xml \
 	inconsistentPrefixEncoding.xml \
 	misplacedBase.xml \
+	misplacedName.xml \
 	missingBase.xml \
 	nestedDef.xml \
 	prefixEncoding.xml \
 	prefixName.xml \
 	prefixSymbol.xml \
-	prefixValue.xml
+	prefixValue.xml \
+	rootName.xml
 
 ## The following entries are necessary to stop make(1)s that don't
 ## understand the .PHONY target from trying to create the given files.
