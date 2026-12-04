@@ -144,30 +144,6 @@ ut_trim(
 
 
 /**
- * Parses an integer value into broken-down clock-time. The value is assumed to
- * have the form H[H[MM[SS]]].
- *
- * @param[in]  value   The integer value.
- * @param[out] hour    The hour field.
- * @param[out] minute  The minute field. Set to zero if appropriate.
- * @param[out] second  The second field. Set to zero if appropriate.
- */
-static void to_clock(
-    unsigned long       value,
-    unsigned* const     hour,
-    unsigned* const     minute,
-    unsigned* const     second)
-{
-    if (value > 0)
-        while (value < 10000)
-            value *= 10;
-
-    *hour = value / 10000;
-    *minute = (value % 10000) / 100;
-    *second = value % 100;
-}
-
-/**
  * Indicates if a unit is a (non-offset) time unit.
  *
  * @param[in] unit      The unit to be checked.
