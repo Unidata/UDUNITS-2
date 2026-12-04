@@ -2108,6 +2108,52 @@ static void test_decode_time_out_of_range(void)
     CU_ASSERT_DOUBLE_EQUAL(sec, 58.0, 1e-3);
 }
 
+/*
+ * ut_offset_by_time() must reject an origin that ut_decode_time() cannot
+ * decode. A NaN origin made ut_compare(u, u) return -1, and formatting a unit
+ * with a NaN, infinite or huge origin reached the undefined int conversion in
+ * ut_decode_time() (issue #154). This includes the NaN that ut_encode_time()
+ * returns for an invalid date, which was accepted with UT_SUCCESS.
+ */
+static void test_offset_by_time_bad_origin(void)
+{
+    const double hi = ut_encode_time(5000000, 12, 31, 23, 59, 62.0);
+    const double lo = ut_encode_time(-5000000, 1, 1, -23, -59, -62.0);
+    const double bad[] = { NAN, INFINITY, -INFINITY, 1e300, -1e300,
+                           nextafter(hi, INFINITY), nextafter(lo, -INFINITY),
+                           ut_encode_time(5000001, 1, 1, 0, 0, 0.0) };
+    ut_error_message_handler prev;
+    ut_unit* unit;
+    size_t   i;
+
+    for (i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i) {
+        last_error_msg[0] = '\0';
+        ut_set_status(UT_SUCCESS);
+        prev = ut_set_error_message_handler(capture_error_message);
+        unit = ut_offset_by_time(second_unit, bad[i]);
+        (void)ut_set_error_message_handler(prev);
+        CU_ASSERT_PTR_NULL(unit);
+        CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+        CU_ASSERT_PTR_NOT_NULL(strstr(last_error_msg, "ut_offset_by_time()"));
+        ut_free(unit);
+    }
+
+    /* The extremes ut_encode_time() can produce give a unit that formats. */
+    {
+        const double good[] = { hi, lo, 0.0 };
+        char         buf[128];
+
+        for (i = 0; i < sizeof(good)/sizeof(good[0]); ++i) {
+            unit = ut_offset_by_time(second_unit, good[i]);
+            CU_ASSERT_PTR_NOT_NULL_FATAL(unit);
+            CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+            CU_ASSERT_EQUAL(ut_compare(unit, unit), 0);
+            CU_ASSERT_TRUE(ut_format(unit, buf, sizeof(buf), UT_ASCII) > 0);
+            ut_free(unit);
+        }
+    }
+}
+
 static void test_decode_roundtrip_dense_sweep(void)
 {
     /* Coarse but wide sweep across negative and positive ranges, exercising
@@ -2282,6 +2328,7 @@ int main(const int argc, const char* const* argv)
     CU_ADD_TEST(s, test_decode_roundtrip_year_zero);
     CU_ADD_TEST(s, test_decode_roundtrip_dense_sweep);
     CU_ADD_TEST(s, test_decode_time_out_of_range);
+    CU_ADD_TEST(s, test_offset_by_time_bad_origin);
 
     /* Silence the (noisy, expected) error messages from reject tests. */
     ut_set_error_message_handler(ut_ignore);

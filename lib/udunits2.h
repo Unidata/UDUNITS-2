@@ -955,7 +955,11 @@ ut_offset(
  *	origin	The origin as returned by ut_encode_time().
  * Returns:
  *	NULL	Failure.  "ut_get_status()" will be
- *		    UT_BAD_ARG		"unit" is NULL.
+ *		    UT_BAD_ARG		"unit" is NULL, or "origin" is not a
+ *					value ut_encode_time() can return
+ *					(e.g. NaN, +/-Inf, or beyond
+ *					+/-5,000,000 years; see
+ *					ut_decode_time()).
  *		    UT_OS		Operating-system error.  See "errno".
  *		    UT_MEANINGLESS	Creation of a timestamp unit based on
  *					"unit" is not meaningful.

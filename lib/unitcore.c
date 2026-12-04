@@ -3644,7 +3644,10 @@ ut_offset(
  *	origin	The origin as returned by ut_encode_time().
  * Returns:
  *	NULL	Failure.  "ut_get_status()" will be
- *		    UT_BAD_ARG		"unit" is NULL.
+ *		    UT_BAD_ARG		"unit" is NULL, or "origin" is not a
+ *					value ut_encode_time() can return
+ *					(e.g. NaN, +/-Inf, or beyond
+ *					+/-5,000,000 years).
  *		    UT_OS		Operating-system error.  See "errno".
  *		    UT_MEANINGLESS	Creation of a timestamp unit based on
  *					"unit" is not meaningful.
@@ -3668,7 +3671,24 @@ ut_offset_by_time(
 	ut_handle_error_message("ut_offset_by_time(): NULL unit argument");
     }
     else {
-	result = timestampNewOrigin(unit, origin);
+	double	minOrigin, maxOrigin;
+
+	/*
+	 * An origin that ut_decode_time() cannot decode would make the unit
+	 * impossible to format, and a NaN origin would make ut_compare() of
+	 * the unit with itself non-zero (issue #154).  Written as a negated
+	 * range test so that NaN is rejected too.
+	 */
+	getDecodableRange(&minOrigin, &maxOrigin);
+
+	if (!(origin >= minOrigin && origin <= maxOrigin)) {
+	    ut_set_status(UT_BAD_ARG);
+	    ut_handle_error_message("ut_offset_by_time(): Origin %g is outside "
+		"the range of encoded times (|year| <= 5,000,000)", origin);
+	}
+	else {
+	    result = timestampNewOrigin(unit, origin);
+	}
     }
 
     return result;
