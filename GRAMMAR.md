@@ -106,15 +106,20 @@ Here is the unit-syntax understood by the UDUNITS-2 package. Words printed \_Thu
 
 // Operators
 
+    // The keywords "after", "from", "since", "ref" and "per" are accepted in
+    // any case: "Since", "SINCE" and "pEr" mean the same as their lowercase
+    // forms.  This is kept for backward compatibility; lowercase is the
+    // recommended form.
+
     SHIFT:
             <space>* <shift-op> <space>*
 
     <shift-op>: one of
             "@"
-            "after"
-            "from"
-            "since"
-            "ref"
+            "after"     // case-insensitive
+            "from"      // case-insensitive
+            "since"     // case-insensitive
+            "ref"       // case-insensitive
 
     MULTIPLY: one of
             "-"         // accepted as multiply operator in running text as per the SI Brochure
@@ -127,8 +132,7 @@ Here is the unit-syntax understood by the UDUNITS-2 package. Words printed \_Thu
             <space>* <divide-op> <space>*
 
     <divide-op>: one of
-            " per "      // surrounding space required
-            " PER "      // surrounding space required
+            " per "      // case-insensitive; surrounding space required
             "/"
 
     EXPONENT: one of
