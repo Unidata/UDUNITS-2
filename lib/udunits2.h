@@ -1256,12 +1256,14 @@ ut_accept_visitor(
  *	The date encoded as a scalar value, or NaN if |year| > 5,000,000.
  *
  * Validation: the year is range-checked. If |year| > 5,000,000 the function
- * returns NaN and sets ut_get_status() to UT_BAD_ARG; the cap keeps the
- * internal Julian-day arithmetic within int32. The month and day are NOT
- * checked: out-of-range values are silently normalized via the underlying
+ * returns NaN and sets ut_get_status() to UT_BAD_ARG. The month and day are
+ * NOT checked: out-of-range values are silently normalized via the underlying
  * Julian-day arithmetic (year 0 becomes year 1; month 13 rolls into the next
- * year; day 32 rolls into the next month). Callers that want full input
- * validation should call ut_check_date() first.
+ * year; day 32 rolls into the next month). The normalized date must also lie
+ * within +/-5,000,000 years (1 January -5000000 to 31 December 5000000);
+ * otherwise -- e.g. for an extreme month or day -- the function returns NaN
+ * and sets UT_BAD_ARG. Callers that want full input validation should call
+ * ut_check_date() first.
  */
 EXTERNL double
 ut_encode_date(
@@ -1280,8 +1282,8 @@ ut_encode_date(
  * Arguments:
  *	year	Must be in the inclusive range [-5000000, 5000000]. Year 0 is
  *		valid input; ut_encode_date interprets it as year 1. The cap is
- *		a practical limit set by the int32 arithmetic in
- *		gregorianDateToJulianDay; see lib/unitcore.c.
+ *		a practical limit, shared with ut_encode_date and
+ *		ut_decode_time; see UT_YEAR_ABS_MAX in lib/unitcore.c.
  *	month	Must be in the inclusive range [1, 12].
  *	day	Must not exceed the per-month maximum:
  *

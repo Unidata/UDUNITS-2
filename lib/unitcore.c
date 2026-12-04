@@ -314,24 +314,28 @@ julianDayToGregorianDate(long julday, int *year, int *month, int *day)
 
 
 /*
- * Convert a Gregorian/Julian date to a Julian day number.
+ * Convert a Gregorian/Julian date to a Julian day number, in 64-bit arithmetic.
  *
  * The Gregorian calendar was adopted midday, October 15, 1582.
+ *
+ * The algorithm is that of gregorianDateToJulianDay() below, unchanged, but
+ * every intermediate is an int64_t.  The month and day are not range-checked
+ * (ut_encode_date() documents that out-of-range values are normalised), and
+ * with int32 intermediates an extreme month or day overflowed: month + 1,
+ * day + (int)(30.6001 * jm) and 31 * (month + 12 * iy) are signed overflow,
+ * and the (int) conversion of 30.6001 * jm can be out of range (issue #154).
+ * In 64 bits none of these can overflow for any int arguments, and for
+ * arguments that did not overflow before, the result is the same.
  */
-long
-gregorianDateToJulianDay(int year, int month, int day)
-#if 0
-    int		year;	/* Gregorian year */
-    int		month;	/* Gregorian month (1-12) */
-    int		day;	/* Gregorian day (1-31) */
-#endif
+static int64_t
+julianDayNumber(int year, int month, int day)
 {
-    int32_t	igreg = 15 + 31 * (10 + (12 * 1582));
-    int32_t	iy;	/* signed, origin 0 year */
-    int32_t	ja;	/* Julian century */
-    int32_t	jm;	/* Julian month */
-    int32_t	jy;	/* Julian year */
-    long	julday;	/* returned Julian day number */
+    const int64_t	igreg = 15 + 31 * (10 + (12 * 1582));
+    int64_t		iy;	/* signed, origin 0 year */
+    int64_t		ja;	/* Julian century */
+    int64_t		jm;	/* Julian month */
+    int64_t		jy;	/* Julian year */
+    int64_t		julday;	/* returned Julian day number */
 
     /*
      * Because there is no 0 BC or 0 AD, assume the user wants the start of
@@ -346,35 +350,35 @@ gregorianDateToJulianDay(int year, int month, int day)
     if (month > 2)
     {
 	jy = iy;
-	jm = month + 1;
+	jm = (int64_t)month + 1;
     }
     else
     {
 	jy = iy - 1;
-	jm = month + 13;
+	jm = (int64_t)month + 13;
     }
 
     /*
      *  Note: SLIGHTLY STRANGE CONSTRUCTIONS REQUIRED TO AVOID PROBLEMS WITH
      *        OPTIMISATION OR GENERAL ERRORS UNDER VMS!
      */
-    julday = day + (int)(30.6001 * jm);
+    julday = day + (int64_t)(30.6001 * jm);
     if (jy >= 0)
     {
 	julday += 365 * jy;
-	julday += (long)(0.25 * jy);
+	julday += (int64_t)(0.25 * jy);
     }
     else
     {
 	double	xi = 365.25 * jy;
 
-	if ((int)xi != xi)
+	if ((int64_t)xi != xi)
 	    xi -= 1;
-	julday += (int)xi;
+	julday += (int64_t)xi;
     }
     julday += 1720995;
 
-    if (day + (31* (month + (12 * iy))) >= igreg)
+    if (day + (31 * (month + (12 * iy))) >= igreg)
     {
 	ja = jy/100;
 	julday -= ja;
@@ -383,6 +387,21 @@ gregorianDateToJulianDay(int year, int month, int day)
     }
 
     return julday;
+}
+
+
+/*
+ * Convert a Gregorian/Julian date to a Julian day number.
+ *
+ * Kept, with its signature, because it is an exported symbol of the library.
+ * The arithmetic is done by julianDayNumber(); a result outside the range of
+ * a long (possible only where long has 32 bits, for extreme arguments) is
+ * not representable here.
+ */
+long
+gregorianDateToJulianDay(int year, int month, int day)
+{
+    return (long)julianDayNumber(year, month, day);
 }
 
 /*
@@ -501,14 +520,41 @@ decomp( double        value,
 
 /*
  * Absolute cap on |year| accepted by the date encoders/validators. The cap is
- * a practical limit, not an algorithmic one: gregorianDateToJulianDay()
- * overflows int32 (signed-overflow UB) around |year| ~ 5.77M via the term
- * 31*(month + 12*year); 5,000,000 sits safely below that and is a round
- * number. Kept as a single constant so the gate in ut_encode_date() and the
- * validator in ut_check_date() cannot drift apart. (The matching prose in the
- * error message and the docstrings is intentionally left literal.)
+ * a practical limit, not an algorithmic one. It was chosen below the point
+ * (|year| ~ 5.77M) where the former int32 Julian-day arithmetic overflowed;
+ * that arithmetic is now 64-bit (julianDayNumber()), but the cap also fixes
+ * the range of times that ut_encode_date() produces and that ut_decode_time()
+ * accepts, so it is kept. A single constant, so the gate in ut_encode_date(),
+ * the validator in ut_check_date() and the decoder cannot drift apart. (The
+ * matching prose in the error message and the docstrings is intentionally
+ * left literal.)
  */
 #define UT_YEAR_ABS_MAX 5000000
+
+
+/*
+ * Returns, via the arguments, the range of Julian day numbers that
+ * ut_encode_date() accepts: from 1 January -UT_YEAR_ABS_MAX to 31 December
+ * UT_YEAR_ABS_MAX.  A month or day out of range is normalised into this
+ * range or rejected; the year alone is not the whole check.
+ */
+static void
+getJuldayRange(
+    int64_t* const	min,
+    int64_t* const	max)
+{
+    static int64_t	juldayMin, juldayMax;
+    static int		initialized;
+
+    if (!initialized) {
+	juldayMin = julianDayNumber(-UT_YEAR_ABS_MAX, 1, 1);
+	juldayMax = julianDayNumber(UT_YEAR_ABS_MAX, 12, 31);
+	initialized = 1;
+    }
+
+    *min = juldayMin;
+    *max = juldayMax;
+}
 
 
 /*
@@ -530,23 +576,26 @@ ut_encode_date(
     double result;
 
     /*
-     * Year gate (review item 1): reject |year| > 5,000,000 by returning NaN,
-     * BEFORE any Julian-day arithmetic is performed. gregorianDateToJulianDay()
-     * overflows int32 (signed-overflow UB) around |year| ~ 5.77M via the term
-     * 31*(month + 12*iy); the +/-5,000,000 cap sits safely below that, so
-     * overflow driven by the year term is unreachable. The gate covers only
-     * the year: month and day are not validated, so an out-of-range month or
-     * day passed directly (bypassing ut_check_date) can still overflow that
-     * expression -- a pre-existing exposure, out of scope here. Year 0 is
-     * still normalized to year 1 by gregorianDateToJulianDay(). Use
-     * ut_check_date() for full input checks.
+     * Year gate: reject |year| > 5,000,000 by returning NaN. Month and day are
+     * not validated: out-of-range values are normalised by the Julian-day
+     * arithmetic, which is 64-bit and cannot overflow for any int arguments
+     * (issue #154). The normalised date must still lie within the year cap,
+     * so an extreme month or day -- which can move the date millions of years
+     * -- is rejected with NaN as well. Year 0 is normalized to year 1 by
+     * julianDayNumber(). Use ut_check_date() for full input checks.
      */
     if (year < -UT_YEAR_ABS_MAX || year > UT_YEAR_ABS_MAX) {
 	result = NAN;
     }
     else {
-	result = 86400.0 *
-	    (gregorianDateToJulianDay(year, month, day) - getJuldayOrigin());
+	const int64_t	julday = julianDayNumber(year, month, day);
+	int64_t		juldayMin, juldayMax;
+
+	getJuldayRange(&juldayMin, &juldayMax);
+
+	result = julday < juldayMin || julday > juldayMax
+	    ? NAN
+	    : 86400.0 * (double)(julday - getJuldayOrigin());
     }
 
     /*
@@ -585,12 +634,9 @@ ut_check_date(
     };
 
     /*
-     * The cap is a practical limit, not an algorithmic one. The Julian-day
-     * arithmetic in gregorianDateToJulianDay() overflows int32 around
-     * |year| ≈ 5.77M (via 31 * (month + 12 * iy)); ±5,000,000 leaves a
-     * comfortable safety margin and yields a round number. This range
-     * comfortably covers all of geological time relevant at human or
-     * Quaternary scales (last 2.6 Ma).
+     * The cap is a practical limit, not an algorithmic one (see
+     * UT_YEAR_ABS_MAX). This range comfortably covers all of geological time
+     * relevant at human or Quaternary scales (last 2.6 Ma).
      */
     if (year < -UT_YEAR_ABS_MAX || year > UT_YEAR_ABS_MAX) {
 	ut_handle_error_message("Invalid year %d (must be within +/-5,000,000)", year);
