@@ -1837,6 +1837,26 @@ test_utOffsetByTime(void)
 
     CU_ASSERT_PTR_NULL(ut_offset_by_time(NULL, ut_encode_time(0, 0, 0, 0, 0, 0)));
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+
+    /* Issue #199: neither a non-time unit nor a timestamp unit can take a
+     * timestamp origin. Both used to return NULL with UT_SUCCESS or abort. */
+    CU_ASSERT_PTR_NULL(ut_offset_by_time(meter, 0));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_MEANINGLESS);
+    CU_ASSERT_PTR_NULL(ut_offset_by_time(kelvin, 0));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_MEANINGLESS);
+    CU_ASSERT_PTR_NULL(ut_offset_by_time(secondsSinceTheEpoch, 0));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_MEANINGLESS);
+    {
+        static const char* const inputs[] = {
+            "meter since 2000-01-01",
+            "(second since 2000-01-01) since 2001-01-01",
+        };
+        for (size_t i = 0; i < sizeof(inputs)/sizeof(inputs[0]); i++) {
+            ut_set_status(UT_SUCCESS);
+            CU_ASSERT_PTR_NULL(ut_parse(unitSystem, inputs[i], UT_ASCII));
+            CU_ASSERT_NOT_EQUAL(ut_get_status(), UT_SUCCESS);
+        }
+    }
 }
 
 
