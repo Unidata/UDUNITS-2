@@ -1421,6 +1421,41 @@ static void test_ut_encode_date_below_cap_bit_identical(void)
     }
 }
 
+/*
+ * An out-of-range month or day is normalised (month 13 is January of the next
+ * year), but an extreme one must neither overflow the Julian-day arithmetic
+ * (signed overflow and out-of-range float-to-int conversion, issue #154) nor
+ * produce a date outside the +/-5,000,000-year range: NaN with UT_BAD_ARG.
+ * Run under -fsanitize=undefined,float-cast-overflow to catch the former.
+ */
+static void test_ut_encode_date_extreme_month_day(void)
+{
+    static const int extreme[][3] = {
+        {2024, INT_MAX, 1}, {2024, INT_MIN, 1}, {2024, 1, INT_MAX},
+        {2024, 1, INT_MIN}, {0, -2000000000, 1}, {-5000000, INT_MAX, INT_MAX},
+        {5000000, 13, 1}, {-5000000, 0, 31}, {5000000, 12, 32}
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(extreme)/sizeof(extreme[0]); ++i) {
+        ut_set_status(UT_SUCCESS);
+        CU_ASSERT_TRUE(isnan(ut_encode_date(extreme[i][0], extreme[i][1],
+            extreme[i][2])));
+        CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    }
+
+    /* Normalisation within the range is unchanged. */
+    CU_ASSERT_DOUBLE_EQUAL(ut_encode_date(2024, 13, 1),
+                           ut_encode_date(2025, 1, 1), 0.0);
+    CU_ASSERT_DOUBLE_EQUAL(ut_encode_date(2024, 1, 32),
+                           ut_encode_date(2024, 2, 1), 0.0);
+    CU_ASSERT_DOUBLE_EQUAL(ut_encode_date(2024, 0, 1),
+                           ut_encode_date(2023, 12, 1), 0.0);
+    CU_ASSERT_FALSE(isnan(ut_encode_date(5000000, 12, 31)));
+    CU_ASSERT_FALSE(isnan(ut_encode_date(-5000000, 1, 1)));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+}
+
 static void test_ut_encode_time_sets_status(void)
 {
     /* Finite => UT_SUCCESS; a non-finite `second` => NaN composite =>
@@ -1606,10 +1641,9 @@ static void test_encode_clock_channels_agree(void)
 static void test_encode_date_channels_agree(void)
 {
     /*
-     * Month and day are held to valid values on purpose. ut_encode_date gates
-     * only the year; an out-of-range month or day passed directly can still
-     * overflow 31*(month + 12*year) in gregorianDateToJulianDay -- a
-     * pre-existing exposure this sweep must not provoke.
+     * Month and day are held to valid values on purpose: this sweep is about
+     * the year gate. Out-of-range months and days are covered by
+     * test_ut_encode_date_extreme_month_day.
      */
     static const int bases[] = {
 	-5000000, -1000000, -4713, -1, 0, 1, 2024, 1000000, 5000000
@@ -2025,6 +2059,101 @@ static void test_decode_roundtrip_year_zero(void)
     CU_ASSERT_EQUAL(d, 1);
 }
 
+/*
+ * ut_decode_time() accepts exactly the values ut_encode_time() can return.
+ * For anything else -- NaN, +/-Inf, or beyond +/-5,000,000 years -- the
+ * conversion of the day count to int was undefined behaviour (issue #154).
+ * Now: UT_BAD_ARG, a message, integer outputs 0, second and resolution NaN.
+ */
+static void test_decode_time_out_of_range(void)
+{
+    const double hi = ut_encode_time(5000000, 12, 31, 23, 59, 62.0);
+    const double lo = ut_encode_time(-5000000, 1, 1, -23, -59, -62.0);
+    const double bad[] = { NAN, INFINITY, -INFINITY, 1e300, -1e300, 1.86e14,
+                           nextafter(hi, INFINITY), nextafter(lo, -INFINITY) };
+    ut_error_message_handler prev;
+    int    y, m, d, h, mi;
+    double sec, res;
+    size_t i;
+
+    CU_ASSERT_FALSE(isnan(hi));
+    CU_ASSERT_FALSE(isnan(lo));
+
+    for (i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i) {
+        y = m = d = h = mi = -1;
+        sec = res = -1.0;
+        last_error_msg[0] = '\0';
+        ut_set_status(UT_SUCCESS);
+        prev = ut_set_error_message_handler(capture_error_message);
+        ut_decode_time(bad[i], &y, &m, &d, &h, &mi, &sec, &res);
+        (void)ut_set_error_message_handler(prev);
+        CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+        CU_ASSERT_PTR_NOT_NULL(strstr(last_error_msg, "ut_decode_time()"));
+        CU_ASSERT(y == 0 && m == 0 && d == 0 && h == 0 && mi == 0);
+        CU_ASSERT_TRUE(isnan(sec));
+        CU_ASSERT_TRUE(isnan(res));
+    }
+
+    /* The extremes ut_encode_time() can produce decode, with UT_SUCCESS. */
+    ut_set_status(UT_BAD_ARG);
+    ut_decode_time(hi, &y, &m, &d, &h, &mi, &sec, &res);
+    CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+    CU_ASSERT(y == 5000001 && m == 1 && d == 1 && h == 0 && mi == 0);
+    CU_ASSERT_DOUBLE_EQUAL(sec, 2.0, 1e-3);
+
+    ut_set_status(UT_BAD_ARG);
+    ut_decode_time(lo, &y, &m, &d, &h, &mi, &sec, &res);
+    CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+    CU_ASSERT(y == -5000001 && m == 12 && d == 30 && h == 23 && mi == 59);
+    CU_ASSERT_DOUBLE_EQUAL(sec, 58.0, 1e-3);
+}
+
+/*
+ * ut_offset_by_time() must reject an origin that ut_decode_time() cannot
+ * decode. A NaN origin made ut_compare(u, u) return -1, and formatting a unit
+ * with a NaN, infinite or huge origin reached the undefined int conversion in
+ * ut_decode_time() (issue #154). This includes the NaN that ut_encode_time()
+ * returns for an invalid date, which was accepted with UT_SUCCESS.
+ */
+static void test_offset_by_time_bad_origin(void)
+{
+    const double hi = ut_encode_time(5000000, 12, 31, 23, 59, 62.0);
+    const double lo = ut_encode_time(-5000000, 1, 1, -23, -59, -62.0);
+    const double bad[] = { NAN, INFINITY, -INFINITY, 1e300, -1e300,
+                           nextafter(hi, INFINITY), nextafter(lo, -INFINITY),
+                           ut_encode_time(5000001, 1, 1, 0, 0, 0.0) };
+    ut_error_message_handler prev;
+    ut_unit* unit;
+    size_t   i;
+
+    for (i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i) {
+        last_error_msg[0] = '\0';
+        ut_set_status(UT_SUCCESS);
+        prev = ut_set_error_message_handler(capture_error_message);
+        unit = ut_offset_by_time(second_unit, bad[i]);
+        (void)ut_set_error_message_handler(prev);
+        CU_ASSERT_PTR_NULL(unit);
+        CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+        CU_ASSERT_PTR_NOT_NULL(strstr(last_error_msg, "ut_offset_by_time()"));
+        ut_free(unit);
+    }
+
+    /* The extremes ut_encode_time() can produce give a unit that formats. */
+    {
+        const double good[] = { hi, lo, 0.0 };
+        char         buf[128];
+
+        for (i = 0; i < sizeof(good)/sizeof(good[0]); ++i) {
+            unit = ut_offset_by_time(second_unit, good[i]);
+            CU_ASSERT_PTR_NOT_NULL_FATAL(unit);
+            CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+            CU_ASSERT_EQUAL(ut_compare(unit, unit), 0);
+            CU_ASSERT_TRUE(ut_format(unit, buf, sizeof(buf), UT_ASCII) > 0);
+            ut_free(unit);
+        }
+    }
+}
+
 static void test_decode_roundtrip_dense_sweep(void)
 {
     /* Coarse but wide sweep across negative and positive ranges, exercising
@@ -2181,6 +2310,7 @@ int main(const int argc, const char* const* argv)
     CU_ADD_TEST(s, test_ut_encode_clock_no_overflow_in_range);
     CU_ADD_TEST(s, test_encode_clock_channels_agree);
     CU_ADD_TEST(s, test_encode_date_channels_agree);
+    CU_ADD_TEST(s, test_ut_encode_date_extreme_month_day);
     CU_ADD_TEST(s, test_encode_time_channels_agree);
     CU_ADD_TEST(s, test_clock_diagnostics_are_specific);
     CU_ADD_TEST(s, test_trailing_text_after_timestamp);
@@ -2197,6 +2327,8 @@ int main(const int argc, const char* const* argv)
     CU_ADD_TEST(s, test_decode_roundtrip_positive_years);
     CU_ADD_TEST(s, test_decode_roundtrip_year_zero);
     CU_ADD_TEST(s, test_decode_roundtrip_dense_sweep);
+    CU_ADD_TEST(s, test_decode_time_out_of_range);
+    CU_ADD_TEST(s, test_offset_by_time_bad_origin);
 
     /* Silence the (noisy, expected) error messages from reject tests. */
     ut_set_error_message_handler(ut_ignore);
