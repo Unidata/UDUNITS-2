@@ -14,6 +14,7 @@ EXTRA_DIST = \
 	inconsistentPrefixEncoding.xml \
 	misplacedBase.xml \
 	missingBase.xml \
+	nestedDef.xml \
 	prefixEncoding.xml \
 	prefixName.xml \
 	prefixSymbol.xml \

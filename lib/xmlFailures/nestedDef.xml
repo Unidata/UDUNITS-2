@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="US-ASCII"?>
+<!-- A <def> nested in a <def> -->
+<unit-system>
+    <unit>
+	<def>2 <def>m</def></def>
+	<name><singular>foo</singular></name>
+    </unit>
+</unit-system>

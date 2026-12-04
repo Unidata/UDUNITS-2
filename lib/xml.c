@@ -1214,12 +1214,44 @@ startBase(
 
 
 /*
+ * Returns whether the current <unit> already has its unit, from an earlier
+ * <base>, <dimensionless> or <def>, when the end of one of these is reached.
+ * Expat still calls the end handler of an element whose start handler stopped
+ * the parser; that case was reported by the start handler. Otherwise the
+ * elements were nested, e.g. <def><def>m</def></def>, which is reported here.
+ * Either way the existing unit is kept, so that it isn't leaked.
+ */
+static int
+definitionAlreadySeen(void)
+{
+    XML_ParsingStatus   parsing;
+
+    if (currFile->unit == NULL)
+        return 0;
+
+    XML_GetParsingStatus(currFile->parser, &parsing);
+
+    if (parsing.parsing != XML_FINISHED) {
+        ut_set_status(UT_PARSE);
+        ut_handle_error_message("Nested <base>, <dimensionless> or <def> "
+            "element");
+        XML_StopParser(currFile->parser, 0);
+    }
+
+    return 1;
+}
+
+
+/*
  * Handles the end of a <base> element.
  */
 static void
 endBase(
     void*		data)
 {
+    if (definitionAlreadySeen())
+        return;
+
     currFile->unit = ut_new_base_unit(unitSystem);
 
     if (currFile->unit == NULL) {
@@ -1275,6 +1307,9 @@ static void
 endDimensionless(
     void*		data)
 {
+    if (definitionAlreadySeen())
+        return;
+
     currFile->unit = ut_new_dimensionless_unit(unitSystem);
 
     if (currFile->unit == NULL) {
@@ -1332,7 +1367,10 @@ static void
 endDef(
     void*		data)
 {
-    if (nbytes == 0) {
+    if (definitionAlreadySeen()) {
+        /* Reported */
+    }
+    else if (nbytes == 0) {
         ut_set_status(UT_PARSE);
 	ut_handle_error_message("Empty unit definition");
 	XML_StopParser(currFile->parser, 0);
@@ -2069,6 +2107,13 @@ readXmlWithParser(
             ut_handle_error_message("File \"%s\", line %d, column %d",
                 path, XML_GetCurrentLineNumber(file.parser),
                 XML_GetCurrentColumnNumber(file.parser));
+        }
+
+        if (file.unit != NULL) {
+            /* A <unit> element was not completed: free its unit. */
+            ut_free(file.unit);
+            file.unit = NULL;
+            ut_set_status(status);      /* ut_free() resets the status */
         }
 
         currFile = prevFile;
