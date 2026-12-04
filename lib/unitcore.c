@@ -789,6 +789,29 @@ ut_encode_time(
 
 
 /*
+ * Returns, via the arguments, the range of encoded times that
+ * ut_decode_time() accepts: exactly the values ut_encode_time() can return.
+ * That is the encoded dates from 1 January -UT_YEAR_ABS_MAX to 31 December
+ * UT_YEAR_ABS_MAX, widened at both ends by the largest clock-time magnitude
+ * ut_encode_clock() accepts (|hours| <= 23, |minutes| <= 59,
+ * |seconds| <= 62, i.e. 86402 s).
+ */
+static void
+getDecodableRange(
+    double* const	min,
+    double* const	max)
+{
+    const double	maxClock = (23 * 60 + 59) * 60 + 62;
+    int64_t		juldayMin, juldayMax;
+
+    getJuldayRange(&juldayMin, &juldayMax);
+
+    *min = 86400.0 * (double)(juldayMin - getJuldayOrigin()) - maxClock;
+    *max = 86400.0 * (double)(juldayMax - getJuldayOrigin()) + maxClock;
+}
+
+
+/*
  * Decodes a time from a double-precision value.
  *
  * Arguments:
@@ -818,8 +841,30 @@ ut_decode_time(
     int     minutes;
     int     d;
     double  seconds;
+    double  uncer;
+    double  minValue, maxValue;
+
+    /*
+     * Reject what cannot be decoded: NaN, +/-Inf, and any value outside the
+     * range ut_encode_time() produces. Without this, the conversion of
+     * floor(value/86400) to int below is out of range (undefined behaviour)
+     * for |value| beyond about 1.86e14, and for NaN and +/-Inf (issue #154).
+     * The function returns no status, so the outputs are set to defined
+     * values instead: 0, and NaN for the two doubles.
+     */
+    getDecodableRange(&minValue, &maxValue);
+
+    if (!(value >= minValue && value <= maxValue)) {
+	*year = *month = *day = *hour = *minute = 0;
+	*second = *resolution = NAN;
+	ut_set_status(UT_BAD_ARG);
+	ut_handle_error_message("ut_decode_time(): Value %g is outside the "
+	    "range of encoded times (|year| <= 5,000,000)", value);
+	return;
+    }
+
     /* Uncertainty of input value */
-    double  uncer = ldexp(value < 0 ? -value : value, -DBL_MANT_DIG);
+    uncer = ldexp(value < 0 ? -value : value, -DBL_MANT_DIG);
 
     days = (int)floor(value/86400.0);
     // `long long` is necessary for dates like `1-01-01`
@@ -846,6 +891,9 @@ ut_decode_time(
     *resolution = uncer;
 
     julianDayToGregorianDate(getJuldayOrigin() + days, year, month, day);
+
+    /* Status convention (see udunits2.h): report this call's own outcome. */
+    ut_set_status(UT_SUCCESS);
 }
 
 

@@ -1437,6 +1437,13 @@ ut_check_time(
 /*
  * Decodes a time from a double-precision value.
  *
+ * The value must be one that ut_encode_time() can return: a time within
+ * +/-5,000,000 years (see ut_encode_date). For any other value -- including
+ * NaN and +/-Inf -- the function sets ut_get_status() to UT_BAD_ARG, emits a
+ * message via the handler set by ut_set_error_message_handler(), sets the
+ * integer outputs to 0 and "second" and "resolution" to NaN. On success the
+ * status is UT_SUCCESS.
+ *
  * Arguments:
  *      value           The value to be decoded.
  *      year            Pointer to the variable to be set to the year.

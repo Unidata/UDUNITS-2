@@ -2059,6 +2059,55 @@ static void test_decode_roundtrip_year_zero(void)
     CU_ASSERT_EQUAL(d, 1);
 }
 
+/*
+ * ut_decode_time() accepts exactly the values ut_encode_time() can return.
+ * For anything else -- NaN, +/-Inf, or beyond +/-5,000,000 years -- the
+ * conversion of the day count to int was undefined behaviour (issue #154).
+ * Now: UT_BAD_ARG, a message, integer outputs 0, second and resolution NaN.
+ */
+static void test_decode_time_out_of_range(void)
+{
+    const double hi = ut_encode_time(5000000, 12, 31, 23, 59, 62.0);
+    const double lo = ut_encode_time(-5000000, 1, 1, -23, -59, -62.0);
+    const double bad[] = { NAN, INFINITY, -INFINITY, 1e300, -1e300, 1.86e14,
+                           nextafter(hi, INFINITY), nextafter(lo, -INFINITY) };
+    ut_error_message_handler prev;
+    int    y, m, d, h, mi;
+    double sec, res;
+    size_t i;
+
+    CU_ASSERT_FALSE(isnan(hi));
+    CU_ASSERT_FALSE(isnan(lo));
+
+    for (i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i) {
+        y = m = d = h = mi = -1;
+        sec = res = -1.0;
+        last_error_msg[0] = '\0';
+        ut_set_status(UT_SUCCESS);
+        prev = ut_set_error_message_handler(capture_error_message);
+        ut_decode_time(bad[i], &y, &m, &d, &h, &mi, &sec, &res);
+        (void)ut_set_error_message_handler(prev);
+        CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+        CU_ASSERT_PTR_NOT_NULL(strstr(last_error_msg, "ut_decode_time()"));
+        CU_ASSERT(y == 0 && m == 0 && d == 0 && h == 0 && mi == 0);
+        CU_ASSERT_TRUE(isnan(sec));
+        CU_ASSERT_TRUE(isnan(res));
+    }
+
+    /* The extremes ut_encode_time() can produce decode, with UT_SUCCESS. */
+    ut_set_status(UT_BAD_ARG);
+    ut_decode_time(hi, &y, &m, &d, &h, &mi, &sec, &res);
+    CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+    CU_ASSERT(y == 5000001 && m == 1 && d == 1 && h == 0 && mi == 0);
+    CU_ASSERT_DOUBLE_EQUAL(sec, 2.0, 1e-3);
+
+    ut_set_status(UT_BAD_ARG);
+    ut_decode_time(lo, &y, &m, &d, &h, &mi, &sec, &res);
+    CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+    CU_ASSERT(y == -5000001 && m == 12 && d == 30 && h == 23 && mi == 59);
+    CU_ASSERT_DOUBLE_EQUAL(sec, 58.0, 1e-3);
+}
+
 static void test_decode_roundtrip_dense_sweep(void)
 {
     /* Coarse but wide sweep across negative and positive ranges, exercising
@@ -2232,6 +2281,7 @@ int main(const int argc, const char* const* argv)
     CU_ADD_TEST(s, test_decode_roundtrip_positive_years);
     CU_ADD_TEST(s, test_decode_roundtrip_year_zero);
     CU_ADD_TEST(s, test_decode_roundtrip_dense_sweep);
+    CU_ADD_TEST(s, test_decode_time_out_of_range);
 
     /* Silence the (noisy, expected) error messages from reject tests. */
     ut_set_error_message_handler(ut_ignore);
