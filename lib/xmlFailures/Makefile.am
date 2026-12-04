@@ -11,6 +11,10 @@ EXTRA_DIST = \
 	dupBaseAlias.xml \
 	dupBaseName.xml \
 	dupBaseSymbol.xml \
+	emptyImport.xml \
+	emptySingular.xml \
+	emptySymbol.xml \
+	emptyValue.xml \
 	inconsistentPrefixEncoding.xml \
 	misplacedBase.xml \
 	missingBase.xml \

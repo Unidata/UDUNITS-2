@@ -935,6 +935,17 @@ fileInit(
 static void
 clearText(void)
 {
+    if (text == NULL) {
+	/* An empty element gets no character data: give it "", not NULL. */
+	text = malloc(1);
+
+	if (text == NULL) {
+	    ut_set_status(UT_OS);
+	    ut_handle_error_message(strerror(errno));
+	    XML_StopParser(currFile->parser, 0);
+	}
+    }
+
     if (text != NULL)
 	*text = 0;
 
@@ -1724,7 +1735,12 @@ static void
 endSymbol(
     void*		data)
 {
-    if (currFile->context == PREFIX) {
+    if (text == NULL || *text == 0) {
+        ut_set_status(UT_PARSE);
+        ut_handle_error_message("Empty <symbol> element");
+        XML_StopParser(currFile->parser, 0);
+    }
+    else if (currFile->context == PREFIX) {
         if (ut_add_symbol_prefix(unitSystem, text, currFile->value) !=
                 UT_SUCCESS) {
             ut_set_status(UT_PARSE);

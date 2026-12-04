@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="US-ASCII"?>
+<!-- Empty <symbol> element (issue #203) -->
+<unit-system>
+    <unit>
+	<dimensionless/>
+	<name><singular>radian</singular></name>
+	<symbol></symbol>
+    </unit>
+</unit-system>
