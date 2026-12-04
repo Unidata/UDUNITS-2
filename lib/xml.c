@@ -118,6 +118,14 @@ static size_t           nbytes = 0; /// Number of characters excluding NUL
  */
 #define MAX_ELEMENT_TEXT (4*1024)
 
+/*
+ * Upper bound on the nesting of <import> elements, which stops a file that
+ * imports itself, directly or through other files, from recursing until the
+ * stack overflows. The distributed database nests one level deep.
+ */
+#define MAX_IMPORT_DEPTH 32
+static int              importDepth = 0;
+
 
 /*
  * Returns the plural form of a name.
@@ -1897,7 +1905,17 @@ endImport(
         path = buf;
     }
 
-    ut_set_status(readXml(path));
+    if (importDepth >= MAX_IMPORT_DEPTH) {
+        ut_set_status(UT_PARSE);
+        ut_handle_error_message("Too deeply nested <import> of \"%s\" "
+            "(limit %d); does a file import itself?", path,
+            MAX_IMPORT_DEPTH);
+    }
+    else {
+        importDepth++;
+        ut_set_status(readXml(path));
+        importDepth--;
+    }
 
     if (ut_get_status() != UT_SUCCESS)
         XML_StopParser(currFile->parser, 0);

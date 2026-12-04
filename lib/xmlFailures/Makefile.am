@@ -15,6 +15,9 @@ EXTRA_DIST = \
 	emptySingular.xml \
 	emptySymbol.xml \
 	emptyValue.xml \
+	importCycle.xml \
+	importCycle2.xml \
+	importSelf.xml \
 	inconsistentPrefixEncoding.xml \
 	misplacedBase.xml \
 	missingBase.xml \
