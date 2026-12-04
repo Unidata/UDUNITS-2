@@ -891,23 +891,36 @@ compositeGetExpression(
     const size_t		max,
     const char* const		variable)
 {
-    char	tmpBuf[132];
-    int		nchar = cv_get_expression(conv->composite.first, buf, max,
+    /*
+     * The first converter's expression becomes the variable of the second.
+     * It is formatted into a buffer of its own exact size, so that neither a
+     * small "max" nor a long "variable" truncates it.
+     */
+    int		nchar = cv_get_expression(conv->composite.first, NULL, 0,
 	variable);
 
     if (nchar >= 0) {
-	buf[max-1] = 0;
+	char*	inner = malloc((size_t)nchar + 3);	/* "(" ... ")" NUL */
 
-	if (cvNeedsParentheses(buf)) {
-	    (void)snprintf(tmpBuf, sizeof(tmpBuf), "(%s)", buf);
+	if (inner == NULL) {
+	    nchar = -1;
 	}
 	else {
-	    (void)strncpy(tmpBuf, buf, sizeof(tmpBuf));
+	    char*	expr = inner + 1;
 
-	    tmpBuf[sizeof(tmpBuf)-1] = 0;
+	    (void)cv_get_expression(conv->composite.first, expr,
+		(size_t)nchar + 1, variable);
+
+	    if (cvNeedsParentheses(expr)) {
+		inner[0] = '(';
+		inner[nchar + 1] = ')';
+		inner[nchar + 2] = 0;
+		expr = inner;
+	    }
+
+	    nchar = cv_get_expression(conv->composite.second, buf, max, expr);
+	    free(inner);
 	}
-
-	nchar = cv_get_expression(conv->composite.second, buf, max, tmpBuf);
     }
 
     return nchar;
