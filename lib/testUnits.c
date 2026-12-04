@@ -1970,6 +1970,45 @@ test_utCompareTimestampOrigin(void)
 }
 
 
+/*
+ * ut_trim() moves the trimmed text to the start of the buffer and must return
+ * the buffer itself, as documented (issue #186).  It returned a pointer to
+ * where the text had started, which after leading whitespace points into the
+ * moved text: "  days since 2000-01-01" gave "ys since 2000-01-01".
+ */
+static void
+test_utTrim(void)
+{
+    static const struct {
+	const char*	in;
+	ut_encoding	encoding;
+	const char*	out;
+    } cases[] = {
+	{"m/s",				UT_ASCII,	"m/s"},
+	{"  m/s ",			UT_ASCII,	"m/s"},
+	{"\t\n\r\f\vm/s",		UT_ASCII,	"m/s"},
+	{"m/s \t",			UT_ASCII,	"m/s"},
+	{"  days since 2000-01-01",	UT_ASCII,	"days since 2000-01-01"},
+	{"   ",				UT_ASCII,	""},
+	{"",				UT_ASCII,	""},
+	{"\xa0m\xa0",			UT_LATIN1,	"m"},
+	{"\xa0m",			UT_ASCII,	"\xa0m"}};
+    size_t	i;
+
+    for (i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+	char	buf[64];
+	char*	result;
+
+	(void)strcpy(buf, cases[i].in);
+	ut_set_status(UT_BAD_ARG);
+	result = ut_trim(buf, cases[i].encoding);
+	CU_ASSERT_PTR_EQUAL(result, buf);
+	CU_ASSERT_STRING_EQUAL(buf, cases[i].out);
+	CU_ASSERT_EQUAL(ut_get_status(), UT_SUCCESS);
+    }
+}
+
+
 static void
 test_parsing(void)
 {
@@ -3225,6 +3264,7 @@ main(
 	    CU_ADD_TEST(testSuite, test_utSetEncoding);
 	    CU_ADD_TEST(testSuite, test_utCompare);
 	    CU_ADD_TEST(testSuite, test_utCompareTimestampOrigin);
+	    CU_ADD_TEST(testSuite, test_utTrim);
 	    CU_ADD_TEST(testSuite, test_parsing);
 	    CU_ADD_TEST(testSuite, test_trailing_text);
 	    CU_ADD_TEST(testSuite, test_visitor);

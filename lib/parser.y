@@ -139,7 +139,7 @@ ut_trim(
 
     ut_set_status(UT_SUCCESS);
 
-    return start;
+    return string;
 }
 
 
