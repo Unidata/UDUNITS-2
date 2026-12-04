@@ -456,6 +456,9 @@ basic_exp:	ID {
 		number {
 		    $$ = ut_scale($1,
                         ut_get_dimensionless_unit_one(_unitSystem));
+
+		    if ($$ == NULL)
+			YYERROR;
 		}
 		;
 

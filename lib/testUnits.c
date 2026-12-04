@@ -2514,6 +2514,62 @@ captureMessage(
 }
 
 
+static int	messageCount;
+
+/* Counts the messages emitted, and keeps the first in trailingMessage. */
+static int
+countMessages(
+    const char*	fmt,
+    va_list	args)
+{
+    if (messageCount++ == 0)
+	vsnprintf(trailingMessage, sizeof(trailingMessage), fmt, args);
+    return 0;
+}
+
+
+/*
+ * Parses "spec" with message counting, and returns the unit.
+ */
+static ut_unit*
+parseCounting(
+    const char* const	spec)
+{
+    ut_error_message_handler	prev;
+    ut_unit*			unit;
+
+    messageCount = 0;
+    trailingMessage[0] = '\0';
+    prev = ut_set_error_message_handler(countMessages);
+    unit = ut_parse(unitSystem, spec, UT_ASCII);
+    (void)ut_set_error_message_handler(prev);
+    return unit;
+}
+
+
+/*
+ * A numeric factor of zero cannot be a unit.  The parser ignored the NULL
+ * from ut_scale(), so "0" was returned as NULL with UT_SUCCESS, and in a
+ * product the NULL reached further functions, each adding a message about
+ * a NULL argument (issue #187).
+ */
+static void
+test_zeroFactor(void)
+{
+    static const char* const	spec[] = {"0", "-0", "0.0", "0e0", "0.000",
+	"(0)", "0 m", "m 0", "m/0", "2 0"};
+    size_t			i;
+
+    for (i = 0; i < sizeof(spec)/sizeof(spec[0]); ++i) {
+	ut_set_status(UT_SUCCESS);
+	CU_ASSERT_PTR_NULL(parseCounting(spec[i]));
+	CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+	CU_ASSERT_EQUAL(messageCount, 1);
+	CU_ASSERT_PTR_NOT_NULL(strstr(trailingMessage, "zero scale factor"));
+    }
+}
+
+
 static void
 test_trailing_text(void)
 {
@@ -3267,6 +3323,7 @@ main(
 	    CU_ADD_TEST(testSuite, test_utTrim);
 	    CU_ADD_TEST(testSuite, test_parsing);
 	    CU_ADD_TEST(testSuite, test_trailing_text);
+	    CU_ADD_TEST(testSuite, test_zeroFactor);
 	    CU_ADD_TEST(testSuite, test_visitor);
 	    CU_ADD_TEST(testSuite, test_xml);
 	    CU_ADD_TEST(testSuite, test_timeResolution);
