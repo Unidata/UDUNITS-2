@@ -2199,11 +2199,11 @@ readXml(
         }
 #else
         {
-            // Temporary buffer used because `dirname()` modifies its argument
-            char tmp[strlen(path)+1];
-            (void)strcpy(tmp, path);
-            (void)strncpy(base, dirname(tmp), sizeof(base));
+            // Temporary copy used because `dirname()` modifies its argument
+            char* tmp = strdup(path);
+            (void)strncpy(base, tmp ? dirname(tmp) : ".", sizeof(base));
             base[sizeof(base)-1] = 0;
+            free(tmp);
         }
 #endif
 
