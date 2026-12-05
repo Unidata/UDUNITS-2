@@ -1719,6 +1719,32 @@ test_utGetConverter(void)
         cv_free(converter);
         ut_free(lgK);
     }
+
+    /* The intermediate expression of nested composite converters is
+     * formatted once per level, not twice: twice took time exponential in
+     * the nesting (40 levels would not finish). An expression too long for
+     * the internal buffer is an error. */
+    {
+        ut_unit* nested = ut_clone(meter);
+        ut_unit* target;
+        char     expr[64];
+        int      i;
+
+        for (i = 0; i < 40 && nested != NULL; i++) {
+            ut_unit* next = ut_log(10, nested);
+            ut_free(nested);
+            nested = next;
+        }
+        CU_ASSERT_PTR_NOT_NULL_FATAL(nested);
+        target = ut_scale(2, nested);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(target);
+        converter = ut_get_converter(nested, target);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(converter);
+        CU_ASSERT(cv_get_expression(converter, expr, sizeof(expr), "x") != 0);
+        cv_free(converter);
+        ut_free(target);
+        ut_free(nested);
+    }
 }
 
 

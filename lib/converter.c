@@ -893,34 +893,32 @@ compositeGetExpression(
 {
     /*
      * The first converter's expression becomes the variable of the second.
-     * It is formatted into a buffer of its own exact size, so that neither a
-     * small "max" nor a long "variable" truncates it.
+     * It is formatted once, into a buffer of its own: formatting it twice
+     * (once to measure it) takes time exponential in the nesting of composite
+     * converters. An expression too long for the buffer is an error rather
+     * than being truncated.
      */
-    int		nchar = cv_get_expression(conv->composite.first, NULL, 0,
-	variable);
+    enum {			INNER_MAX = 1024 };
+    int				nchar = -1;
+    char*			inner = malloc(INNER_MAX);
 
-    if (nchar >= 0) {
-	char*	inner = malloc((size_t)nchar + 3);	/* "(" ... ")" NUL */
+    if (inner != NULL) {
+	char*	expr = inner + 1;
+	int	n = cv_get_expression(conv->composite.first, expr,
+	    INNER_MAX - 2, variable);		/* room for "(" and ")" */
 
-	if (inner == NULL) {
-	    nchar = -1;
-	}
-	else {
-	    char*	expr = inner + 1;
-
-	    (void)cv_get_expression(conv->composite.first, expr,
-		(size_t)nchar + 1, variable);
-
+	if (n >= 0 && n < INNER_MAX - 3) {
 	    if (cvNeedsParentheses(expr)) {
 		inner[0] = '(';
-		inner[nchar + 1] = ')';
-		inner[nchar + 2] = 0;
+		inner[n + 1] = ')';
+		inner[n + 2] = 0;
 		expr = inner;
 	    }
 
 	    nchar = cv_get_expression(conv->composite.second, buf, max, expr);
-	    free(inner);
 	}
+
+	free(inner);
     }
 
     return nchar;
