@@ -2533,6 +2533,26 @@ test_visitor(void)
 }
 
 
+/*
+ * Returns the glob(3) pattern for the XML test files in subdirectory "subdir"
+ * of the directory that holds the database given on the command line, or of
+ * the current directory if none was given. Uses a static buffer.
+ */
+static const char*
+xmlTestPattern(
+    const char* const   subdir)
+{
+    static char         pattern[4096];
+    const char*         slash = xmlPath ? strrchr(xmlPath, '/') : NULL;
+    const int           dirLen = slash ? (int)(slash - xmlPath) + 1 : 0;
+
+    (void)snprintf(pattern, sizeof(pattern), "%.*s%s/*.xml", dirLen,
+        dirLen ? xmlPath : "", subdir);
+
+    return pattern;
+}
+
+
 static void
 test_xml(void)
 {
@@ -2985,9 +3005,12 @@ test_xml(void)
     CU_ASSERT_PTR_NULL(xmlSystem);
     CU_ASSERT_EQUAL(ut_get_status(), UT_OPEN_ARG);
 
-    status = glob("xmlFailure/*.xml", 0, NULL, &files);
+    /* The test files must be found; "xmlFailure/" never matched anything. */
+    status = glob(xmlTestPattern("xmlFailures"), 0, NULL, &files);
 
-    if (status != 0 && status != GLOB_NOMATCH) {
+    if (status != 0) {
+        (void)fprintf(stderr, "No test files: \"%s\"\n",
+            xmlTestPattern("xmlFailures"));
         CU_ASSERT_TRUE(0);
     }
     else {
@@ -3017,9 +3040,11 @@ test_xml(void)
 
     ut_set_error_message_handler(ut_write_to_stderr);
 
-    status = glob("xmlSuccess/*.xml", 0, NULL, &files);
+    status = glob(xmlTestPattern("xmlSuccesses"), 0, NULL, &files);
 
-    if (status != 0 && status != GLOB_NOMATCH) {
+    if (status != 0) {
+        (void)fprintf(stderr, "No test files: \"%s\"\n",
+            xmlTestPattern("xmlSuccesses"));
         CU_ASSERT_TRUE(0);
     }
     else {

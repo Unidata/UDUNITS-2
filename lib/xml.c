@@ -118,6 +118,14 @@ static size_t           nbytes = 0; /// Number of characters excluding NUL
  */
 #define MAX_ELEMENT_TEXT (4*1024)
 
+/*
+ * Upper bound on the nesting of <import> elements, which stops a file that
+ * imports itself, directly or through other files, from recursing until the
+ * stack overflows. The distributed database nests one level deep.
+ */
+#define MAX_IMPORT_DEPTH 32
+static int              importDepth = 0;
+
 
 /*
  * Returns the plural form of a name.
@@ -935,6 +943,17 @@ fileInit(
 static void
 clearText(void)
 {
+    if (text == NULL) {
+	/* An empty element gets no character data: give it "", not NULL. */
+	text = malloc(1);
+
+	if (text == NULL) {
+	    ut_set_status(UT_OS);
+	    ut_handle_error_message(strerror(errno));
+	    XML_StopParser(currFile->parser, 0);
+	}
+    }
+
     if (text != NULL)
 	*text = 0;
 
@@ -1214,12 +1233,44 @@ startBase(
 
 
 /*
+ * Returns whether the current <unit> already has its unit, from an earlier
+ * <base>, <dimensionless> or <def>, when the end of one of these is reached.
+ * Expat still calls the end handler of an element whose start handler stopped
+ * the parser; that case was reported by the start handler. Otherwise the
+ * elements were nested, e.g. <def><def>m</def></def>, which is reported here.
+ * Either way the existing unit is kept, so that it isn't leaked.
+ */
+static int
+definitionAlreadySeen(void)
+{
+    XML_ParsingStatus   parsing;
+
+    if (currFile->unit == NULL)
+        return 0;
+
+    XML_GetParsingStatus(currFile->parser, &parsing);
+
+    if (parsing.parsing != XML_FINISHED) {
+        ut_set_status(UT_PARSE);
+        ut_handle_error_message("Nested <base>, <dimensionless> or <def> "
+            "element");
+        XML_StopParser(currFile->parser, 0);
+    }
+
+    return 1;
+}
+
+
+/*
  * Handles the end of a <base> element.
  */
 static void
 endBase(
     void*		data)
 {
+    if (definitionAlreadySeen())
+        return;
+
     currFile->unit = ut_new_base_unit(unitSystem);
 
     if (currFile->unit == NULL) {
@@ -1275,6 +1326,9 @@ static void
 endDimensionless(
     void*		data)
 {
+    if (definitionAlreadySeen())
+        return;
+
     currFile->unit = ut_new_dimensionless_unit(unitSystem);
 
     if (currFile->unit == NULL) {
@@ -1332,7 +1386,10 @@ static void
 endDef(
     void*		data)
 {
-    if (nbytes == 0) {
+    if (definitionAlreadySeen()) {
+        /* Reported */
+    }
+    else if (nbytes == 0) {
         ut_set_status(UT_PARSE);
 	ut_handle_error_message("Empty unit definition");
 	XML_StopParser(currFile->parser, 0);
@@ -1512,7 +1569,7 @@ endName(
         currFile->context = ALIASES;
     }                                   /* defining name for alias */
     else {
-	assert(0);
+	/* A misplaced <name>: startName() has already reported it. */
     }
 }
 
@@ -1686,7 +1743,12 @@ static void
 endSymbol(
     void*		data)
 {
-    if (currFile->context == PREFIX) {
+    if (text == NULL || *text == 0) {
+        ut_set_status(UT_PARSE);
+        ut_handle_error_message("Empty <symbol> element");
+        XML_StopParser(currFile->parser, 0);
+    }
+    else if (currFile->context == PREFIX) {
         if (ut_add_symbol_prefix(unitSystem, text, currFile->value) !=
                 UT_SUCCESS) {
             ut_set_status(UT_PARSE);
@@ -1843,7 +1905,17 @@ endImport(
         path = buf;
     }
 
-    ut_set_status(readXml(path));
+    if (importDepth >= MAX_IMPORT_DEPTH) {
+        ut_set_status(UT_PARSE);
+        ut_handle_error_message("Too deeply nested <import> of \"%s\" "
+            "(limit %d); does a file import itself?", path,
+            MAX_IMPORT_DEPTH);
+    }
+    else {
+        importDepth++;
+        ut_set_status(readXml(path));
+        importDepth--;
+    }
 
     if (ut_get_status() != UT_SUCCESS)
         XML_StopParser(currFile->parser, 0);
@@ -1983,7 +2055,10 @@ declareXml(
     const char*	encoding,
     int		standalone)
 {
-    if (strcasecmp(encoding, "US-ASCII") == 0) {
+    if (encoding == NULL) {
+	/* No encoding declared: keep the default, as for no declaration. */
+    }
+    else if (strcasecmp(encoding, "US-ASCII") == 0) {
 	currFile->xmlEncoding = UT_ASCII;
     }
     else if (strcasecmp(encoding, "ISO-8859-1") == 0) {
@@ -2071,6 +2146,13 @@ readXmlWithParser(
                 XML_GetCurrentColumnNumber(file.parser));
         }
 
+        if (file.unit != NULL) {
+            /* A <unit> element was not completed: free its unit. */
+            ut_free(file.unit);
+            file.unit = NULL;
+            ut_set_status(status);      /* ut_free() resets the status */
+        }
+
         currFile = prevFile;
 
         (void)close(file.fd);
@@ -2117,11 +2199,11 @@ readXml(
         }
 #else
         {
-            // Temporary buffer used because `dirname()` modifies its argument
-            char tmp[strlen(path)+1];
-            (void)strcpy(tmp, path);
-            (void)strncpy(base, dirname(tmp), sizeof(base));
+            // Temporary copy used because `dirname()` modifies its argument
+            char* tmp = strdup(path);
+            (void)strncpy(base, tmp ? dirname(tmp) : ".", sizeof(base));
             base[sizeof(base)-1] = 0;
+            free(tmp);
         }
 #endif
 

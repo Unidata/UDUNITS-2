@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- XML declaration without an encoding (issue #203) -->
+<unit-system>
+    <unit>
+	<base/>
+	<name><singular>meter</singular></name>
+	<symbol>m</symbol>
+    </unit>
+</unit-system>
