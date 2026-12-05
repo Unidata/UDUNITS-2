@@ -1201,6 +1201,32 @@ test_utLog(void)
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
     CU_ASSERT_PTR_NULL(ut_log(1, meter));
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    /* Issue #202: a log unit whose reference formats longer than the
+     * formatter's internal buffer used to be written past that buffer. */
+    {
+        char     buf[2048];
+        ut_unit* nested = ut_clone(meter);
+        int      i;
+
+        for (i = 0; i < 60 && nested != NULL; i++) {
+            ut_unit* next = ut_log(10, nested);
+            ut_free(nested);
+            nested = next;
+            if (i == 9)
+                CU_ASSERT(ut_format(nested, buf, sizeof(buf), UT_ASCII) > 0);
+        }
+        CU_ASSERT_PTR_NOT_NULL_FATAL(nested);
+        CU_ASSERT_EQUAL(ut_format(nested, buf, sizeof(buf), UT_ASCII), -1);
+        CU_ASSERT_EQUAL(ut_get_status(), UT_CANT_FORMAT);
+        ut_free(nested);
+    }
+    /* Issue #200: a NaN base passed the "base <= 1" check. */
+    CU_ASSERT_PTR_NULL(ut_log(NAN, meter));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    CU_ASSERT_PTR_NULL(ut_log(INFINITY, meter));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+    CU_ASSERT_PTR_NULL(ut_log(-INFINITY, meter));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
 
     CU_ASSERT_PTR_NULL(ut_multiply(dBZ, meter));
     unit = ut_multiply(dBZ, radian);
@@ -1662,6 +1688,63 @@ test_utGetConverter(void)
 
     CU_ASSERT_PTR_NULL(ut_get_converter(NULL, meter));
     CU_ASSERT_PTR_NULL(ut_get_converter(meter, NULL));
+
+    /* Issue #202: cv_get_expression() on a composite converter wrote before
+     * the buffer when its size was 0, and truncated the expression through a
+     * fixed internal buffer when the variable was long. */
+    {
+        ut_unit* lgK = ut_log(10, kelvin);
+        char     expr[1024];
+        char     longVar[301];
+        int      n, n0;
+
+        CU_ASSERT_PTR_NOT_NULL_FATAL(lgK);
+        converter = ut_get_converter(celsius, lgK);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(converter);
+
+        n = cv_get_expression(converter, expr, sizeof(expr), "x");
+        CU_ASSERT(n > 0);
+        CU_ASSERT_EQUAL((size_t)n, strlen(expr));
+
+        n0 = cv_get_expression(converter, expr, 0, "x");
+        CU_ASSERT_EQUAL(n0, n);
+
+        (void)memset(longVar, 'v', sizeof(longVar) - 1);
+        longVar[sizeof(longVar) - 1] = 0;
+        n = cv_get_expression(converter, expr, sizeof(expr), longVar);
+        CU_ASSERT(n > (int)strlen(longVar));
+        CU_ASSERT_EQUAL((size_t)n, strlen(expr));
+        CU_ASSERT_PTR_NOT_NULL(strstr(expr, longVar));
+
+        cv_free(converter);
+        ut_free(lgK);
+    }
+
+    /* The intermediate expression of nested composite converters is
+     * formatted once per level, not twice: twice took time exponential in
+     * the nesting (40 levels would not finish). An expression too long for
+     * the internal buffer is an error. */
+    {
+        ut_unit* nested = ut_clone(meter);
+        ut_unit* target;
+        char     expr[64];
+        int      i;
+
+        for (i = 0; i < 40 && nested != NULL; i++) {
+            ut_unit* next = ut_log(10, nested);
+            ut_free(nested);
+            nested = next;
+        }
+        CU_ASSERT_PTR_NOT_NULL_FATAL(nested);
+        target = ut_scale(2, nested);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(target);
+        converter = ut_get_converter(nested, target);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(converter);
+        CU_ASSERT(cv_get_expression(converter, expr, sizeof(expr), "x") != 0);
+        cv_free(converter);
+        ut_free(target);
+        ut_free(nested);
+    }
 }
 
 
@@ -1837,6 +1920,26 @@ test_utOffsetByTime(void)
 
     CU_ASSERT_PTR_NULL(ut_offset_by_time(NULL, ut_encode_time(0, 0, 0, 0, 0, 0)));
     CU_ASSERT_EQUAL(ut_get_status(), UT_BAD_ARG);
+
+    /* Issue #199: neither a non-time unit nor a timestamp unit can take a
+     * timestamp origin. Both used to return NULL with UT_SUCCESS or abort. */
+    CU_ASSERT_PTR_NULL(ut_offset_by_time(meter, 0));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_MEANINGLESS);
+    CU_ASSERT_PTR_NULL(ut_offset_by_time(kelvin, 0));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_MEANINGLESS);
+    CU_ASSERT_PTR_NULL(ut_offset_by_time(secondsSinceTheEpoch, 0));
+    CU_ASSERT_EQUAL(ut_get_status(), UT_MEANINGLESS);
+    {
+        static const char* const inputs[] = {
+            "meter since 2000-01-01",
+            "(second since 2000-01-01) since 2001-01-01",
+        };
+        for (size_t i = 0; i < sizeof(inputs)/sizeof(inputs[0]); i++) {
+            ut_set_status(UT_SUCCESS);
+            CU_ASSERT_PTR_NULL(ut_parse(unitSystem, inputs[i], UT_ASCII));
+            CU_ASSERT_NOT_EQUAL(ut_get_status(), UT_SUCCESS);
+        }
+    }
 }
 
 

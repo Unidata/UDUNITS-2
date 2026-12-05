@@ -97,6 +97,9 @@ smFind(
     Entry	targetEntry;
     Entry**	treeEntry;
 
+    if (map == NULL)
+	return NULL;			/* no map yet: nothing to find */
+
     targetEntry.system = system;
     treeEntry = tfind(&targetEntry, (void**)&map->tree, compareEntries);
 

@@ -2378,11 +2378,15 @@ timestampNewOrigin(
     ut_unit*    secondUnit;
 
     assert(unit != NULL);
-    assert(!IS_TIMESTAMP(unit));
 
     secondUnit = unit->common.system->second;
 
-    if (secondUnit == NULL) {
+    if (IS_TIMESTAMP(unit)) {
+	ut_set_status(UT_MEANINGLESS);
+	ut_handle_error_message("ut_offset_by_time(): "
+	    "Unit already has a timestamp origin");
+    }
+    else if (secondUnit == NULL) {
 	ut_set_status(UT_NO_SECOND);
 	ut_handle_error_message("galileanInitConverterFromProduct(): "
 	    "No \"second\" unit defined");
@@ -2411,6 +2415,11 @@ timestampNewOrigin(
 
 	newUnit = (ut_unit*)timestampUnit;
     }				/* "secondUnit != NULL" && time unit */
+    else {
+	ut_set_status(UT_MEANINGLESS);
+	ut_handle_error_message("ut_offset_by_time(): "
+	    "A timestamp origin requires a unit of time");
+    }
 
     return newUnit;
 }
@@ -3818,7 +3827,8 @@ ut_root(
  *
  * Arguments:
  *	base		The logarithmic base (e.g., 2, M_E, 10).  Must be
- *                      greater than one.  "M_E" is defined in <math.h>.
+ *                      finite and greater than one.  "M_E" is defined in
+ *                      <math.h>.
  *	reference	Pointer to the reference value as a unit.
  * Returns:
  *	NULL		Failure.  "ut_get_status()" will be:
@@ -3839,7 +3849,7 @@ ut_log(
 
     ut_set_status(UT_SUCCESS);
 
-    if (base <= 1) {
+    if (!(base > 1) || !isfinite(base)) {
 	ut_set_status(UT_BAD_ARG);
 	ut_handle_error_message("ut_log(): Invalid logarithmic base, %g", base);
     }
