@@ -1401,7 +1401,7 @@ elements appear only within <aliases>.
         </unit>
         <unit>
             <comment>sound pressure level</comment>
-            <def>lg(re 20e-6 Pa)</def>
+            <def>0.5 lg(re 20e-6 Pa)</def>
             <aliases> <symbol>B_SPL</symbol> </aliases>
             <definition>logarithmic unit used to compare the sound pressure of an unknown sound to a standard reference sound pressure; is the base unit for "dB_SPL", a more typical logarithmic unit for measuring sound pressure (the SI unit for sound pressure is pascal); the standard reference sound pressure in air or other gases is 20 microPascal, which is usually considered the threshold of human hearing (at 1 kHz)</definition>
         </unit>
@@ -1772,18 +1772,18 @@ elements appear only within <aliases>.
             <definition>unit of electricity/magnetism</definition>
         </unit>
         <unit>
-            <def>lg(re 1 V)</def>
+            <def>0.5 lg(re 1 V)</def>
             <aliases> <symbol>BV</symbol> </aliases>
             <definition>unit of electricity/magnetism</definition>
         </unit>
         <unit>
             <comment>rms voltage</comment>
-            <def>lg(re 0.775 V)</def>
+            <def>0.5 lg(re 0.775 V)</def>
             <aliases> <symbol>Bv</symbol> </aliases>
             <definition>unit of electricity/magnetism</definition>
         </unit>
         <unit>
-            <def>lg(re 1e-6 V)</def>
+            <def>0.5 lg(re 1e-6 V)</def>
             <aliases> 
                 <symbol comment="uses MICRO SIGN">B&#xB5;V</symbol>
             </aliases>

@@ -3080,6 +3080,54 @@ test_mm2_day2_divide(void)
 }
 
 
+/*
+ * Sound pressure and voltage are field quantities: L = 20 lg(x/x0) dB, so one
+ * bel of them is 0.5 lg. Power levels are 10 lg(x/x0) dB.
+ */
+static void
+test_fieldLevels(void)
+{
+    static const struct {
+        const char* bel;
+        const char* ref;
+        double      dB;
+        double      value;
+    } cases[] = {
+        {"B_SPL", "Pa", 120, 20},
+        {"BV",    "V",    6, 1.9952623149688795},
+        {"Bv",    "V",   20, 7.75},
+        {"Bm",    "W",   30, 1},
+    };
+    ut_system*  xmlSystem;
+    size_t      i;
+
+    ut_set_error_message_handler(ut_write_to_stderr);
+    xmlSystem = ut_read_xml(xmlPath);
+    CU_ASSERT_PTR_NOT_NULL_FATAL(xmlSystem);
+
+    for (i = 0; i < sizeof(cases)/sizeof(cases[0]); i++) {
+        ut_unit*      bel = ut_get_unit_by_symbol(xmlSystem, cases[i].bel);
+        ut_unit*      ref = ut_get_unit_by_symbol(xmlSystem, cases[i].ref);
+        ut_unit*      decibel;
+        cv_converter* converter;
+
+        CU_ASSERT_PTR_NOT_NULL_FATAL(bel);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(ref);
+        decibel = ut_scale(0.1, bel);
+        converter = ut_get_converter(decibel, ref);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(converter);
+        CU_ASSERT_DOUBLE_EQUAL(cv_convert_double(converter, cases[i].dB),
+                cases[i].value, 1e-9 * cases[i].value);
+        cv_free(converter);
+        ut_free(decibel);
+        ut_free(ref);
+        ut_free(bel);
+    }
+
+    ut_free_system(xmlSystem);
+}
+
+
 static void
 test_timeResolution(void)
 {
@@ -3155,6 +3203,7 @@ main(
 	    CU_ADD_TEST(testSuite, test_trailing_text);
 	    CU_ADD_TEST(testSuite, test_visitor);
 	    CU_ADD_TEST(testSuite, test_xml);
+	    CU_ADD_TEST(testSuite, test_fieldLevels);
 	    CU_ADD_TEST(testSuite, test_timeResolution);
 	    /*
 	    */
